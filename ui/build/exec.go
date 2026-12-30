@@ -50,6 +50,70 @@ func (c *Cmd) prepare() {
 	if c.Env == nil {
 		c.Env = c.Environment.Environ()
 	}
+	/* SRA vcpu_clamp begin */
+	{
+		sraEnv := append([]string(nil), c.Env...)
+		sraHasPrefix := func(s, p string) bool {
+			return len(s) >= len(p) && s[:len(p)] == p
+		}
+		sraContains := func(s, sub string) bool {
+			if len(sub) == 0 {
+				return true
+			}
+			for i := 0; i+len(sub) <= len(s); i++ {
+				if s[i:i+len(sub)] == sub {
+					return true
+				}
+			}
+			return false
+		}
+		sraGet := func(key string) (string, bool) {
+			prefix := key + "="
+			for _, kv := range sraEnv {
+				if sraHasPrefix(kv, prefix) {
+					return kv[len(prefix):], true
+				}
+			}
+			return "", false
+		}
+		sraSet := func(key, val string) {
+			prefix := key + "="
+			out := sraEnv[:0]
+			for _, kv := range sraEnv {
+				if !sraHasPrefix(kv, prefix) {
+					out = append(out, kv)
+				}
+			}
+			sraEnv = append(out, prefix+val)
+		}
+		sraVcpuStr := "16"
+		if v, ok := sraGet("SRA_VCPU_LIMIT"); ok && v != "" {
+			sraVcpuStr = v
+		} else {
+			sraSet("SRA_VCPU_LIMIT", sraVcpuStr)
+		}
+		if _, ok := sraGet("GOMAXPROCS"); !ok {
+			sraSet("GOMAXPROCS", sraVcpuStr)
+		}
+		if _, ok := sraGet("RAYON_NUM_THREADS"); !ok {
+			sraSet("RAYON_NUM_THREADS", sraVcpuStr)
+		}
+		if _, ok := sraGet("TOKIO_WORKER_THREADS"); !ok {
+			sraSet("TOKIO_WORKER_THREADS", sraVcpuStr)
+		}
+		if jOpts, ok := sraGet("JAVA_TOOL_OPTIONS"); !ok || jOpts == "" {
+			sraSet("JAVA_TOOL_OPTIONS", "-XX:ActiveProcessorCount="+sraVcpuStr)
+		} else if !sraContains(jOpts, "ActiveProcessorCount") {
+			sraSet("JAVA_TOOL_OPTIONS", jOpts+" -XX:ActiveProcessorCount="+sraVcpuStr)
+		}
+		if ldPre, ok := sraGet("LD_PRELOAD"); !ok || ldPre == "" {
+			sraSet("LD_PRELOAD", "libvcpu_sra.so")
+		} else if !sraContains(ldPre, "libvcpu_sra.so") {
+			sraSet("LD_PRELOAD", "libvcpu_sra.so:"+ldPre)
+		}
+		c.Env = sraEnv
+	}
+	/* SRA vcpu_clamp end */
 	if c.sandboxSupported() {
 		c.wrapSandbox()
 	}

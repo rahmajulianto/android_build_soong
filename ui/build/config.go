@@ -98,6 +98,19 @@ func NewConfig(ctx Context, args ...string) Config {
 
 	// Sane default matching ninja
 	ret.parallel = runtime.NumCPU()
+	/* SRA vcpu_clamp begin */
+	if sraVcpu := 16; runtime.NumCPU() > sraVcpu {
+		if v, ok := ret.environ.GetInt("SRA_VCPU_LIMIT"); ok && v > 0 {
+			sraVcpu = v
+		}
+		if os.Getenv("GOMAXPROCS") == "" && runtime.GOMAXPROCS(0) > sraVcpu {
+			runtime.GOMAXPROCS(sraVcpu)
+		}
+		if ret.parallel > sraVcpu+2 {
+			ret.parallel = sraVcpu + 2
+		}
+	}
+	/* SRA vcpu_clamp end */
 	ret.keepGoing = 1
 
 	ret.totalRAM = detectTotalRAM(ctx)
@@ -713,6 +726,14 @@ func (c *configImpl) KatiArgs() []string {
 }
 
 func (c *configImpl) Parallel() int {
+	/* SRA vcpu_clamp_parallel begin */
+	if sraLimit := 18; c.parallel > sraLimit {
+		if v, ok := c.environ.GetInt("SRA_VCPU_LIMIT"); ok && v > 0 {
+			sraLimit = v + 2
+		}
+		return sraLimit
+	}
+	/* SRA vcpu_clamp_parallel end */
 	return c.parallel
 }
 

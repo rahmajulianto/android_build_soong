@@ -31,7 +31,12 @@ def FindPythonBinary():
     return PYTHON_BINARY
   else:
     # Case 2: Find Python interpreter through environment variable: PATH.
-    return SearchPathEnv(PYTHON_BINARY)
+    res = SearchPathEnv(PYTHON_BINARY)
+    if res is None:
+      cand = os.path.join("/serverhive4/labubuwashere/nad10/prebuilts/build-tools/path/linux-x86", PYTHON_BINARY)
+      if os.path.exists(cand):
+        return cand
+    return res
 
 # Create the runfiles tree by extracting the zip file
 def ExtractRunfiles():
